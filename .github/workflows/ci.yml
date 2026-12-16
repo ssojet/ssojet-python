@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+        python: ["3.10", "3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -45,7 +45,7 @@ jobs:
       - run: pip install -e . --group test
       - run: pytest --cov=ssojet --cov-report=term-missing --cov-report=xml
       - name: Type-check on the oldest supported Python
-        if: matrix.python == '3.9'
+        if: matrix.python == '3.10'
         run: pip install mypy django-stubs && mypy
 
   build:

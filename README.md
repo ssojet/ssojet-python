@@ -38,7 +38,7 @@ Documentation: https://ssojet.com/docs
 Every client comes in a synchronous and an asynchronous flavour with the same methods. The package
 is fully typed (`py.typed`) and depends only on `httpx` and `PyJWT[crypto]`.
 
-Requires Python 3.9 or later.
+Requires Python 3.10 or later.
 
 ## Installation
 
