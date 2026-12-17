@@ -7,7 +7,7 @@
            "CLIENT_ID": env("SSOJET_CLIENT_ID"),
            "CLIENT_SECRET": env("SSOJET_CLIENT_SECRET"),
            "APP_BASE_URL": "https://app.example.com",
-           "SESSION_SECRETS": [env("SSOJET_SESSION_SECRET")],
+           "SESSION_SECRETS": [env("SSOJET_SESSION_ENCRYPTION_KEY")],
        }
        MIDDLEWARE = [..., "ssojet.django.middleware.SSOJetMiddleware"]
 

@@ -130,7 +130,7 @@ def login_required(view: F) -> F:
         if get_session(request) is None:
             target = sanitize_return_to(request.get_full_path())
             login_url = reverse("ssojet:login")
-            return HttpResponseRedirect(f"{login_url}?{urlencode({'return_to': target})}")
+            return HttpResponseRedirect(f"{login_url}?{urlencode({_web.RETURN_TO_PARAM: target})}")
         return view(request, *args, **kwargs)
 
     return cast(F, wrapper)

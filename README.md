@@ -56,7 +56,7 @@ application** for the Management API. Register `https://<your app>/auth/callback
 SSOJET_DOMAIN=your-tenant.auth.ssojet.com
 SSOJET_CLIENT_ID=...
 SSOJET_CLIENT_SECRET=...
-SSOJET_SESSION_SECRET=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
+SSOJET_SESSION_ENCRYPTION_KEY=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
 ```
 
 `session_secrets` encrypts the session and login-transaction cookies (AES-256-GCM). Use a random value
@@ -76,7 +76,7 @@ SSOJET = {
     "CLIENT_ID": os.environ["SSOJET_CLIENT_ID"],
     "CLIENT_SECRET": os.environ["SSOJET_CLIENT_SECRET"],
     "APP_BASE_URL": "https://app.example.com",
-    "SESSION_SECRETS": [os.environ["SSOJET_SESSION_SECRET"]],
+    "SESSION_SECRETS": [os.environ["SSOJET_SESSION_ENCRYPTION_KEY"]],
 }
 
 MIDDLEWARE = [
@@ -128,7 +128,7 @@ auth = SSOJetFlask(
         client_id=os.environ["SSOJET_CLIENT_ID"],
         client_secret=os.environ["SSOJET_CLIENT_SECRET"],
         app_base_url="https://app.example.com",
-        session_secrets=[os.environ["SSOJET_SESSION_SECRET"]],
+        session_secrets=[os.environ["SSOJET_SESSION_ENCRYPTION_KEY"]],
     ),
 )  # adds GET /auth/login, GET /auth/callback, POST /auth/logout
 
@@ -156,7 +156,7 @@ auth = SSOJetAuth(
         client_id=os.environ["SSOJET_CLIENT_ID"],
         client_secret=os.environ["SSOJET_CLIENT_SECRET"],
         app_base_url="https://app.example.com",
-        session_secrets=[os.environ["SSOJET_SESSION_SECRET"]],
+        session_secrets=[os.environ["SSOJET_SESSION_ENCRYPTION_KEY"]],
     )
 )
 app = FastAPI()
@@ -171,15 +171,15 @@ async def orders(access_token: str = Depends(auth.access_token)):
     ...  # call your API with access_token; a refreshed session cookie is set for you
 ```
 
-Install `python-multipart` if your logout form posts a `return_to` field.
+Install `python-multipart` if your logout form posts a `returnTo` field.
 
 ## What the framework helpers do
 
 | Route | Method | Behaviour |
 |---|---|---|
-| `/auth/login?return_to=/path` | GET | Starts the login and redirects to SSOJet. `return_to` must be a same-origin path; anything else becomes `/`. |
-| `/auth/callback` | GET | Checks `state`, exchanges the code with the PKCE verifier, verifies the ID token and `nonce`, sets the session cookie and redirects to `return_to`. On failure it answers 400 with a fixed message: callback parameters are never reflected. |
-| `/auth/logout` | POST | Refuses cross-origin requests (`Origin`, or failing that `Referer`, must be your app; Django also checks its CSRF token), clears the session and redirects. |
+| `/auth/login?returnTo=/path` | GET | Starts the login and redirects to SSOJet. `returnTo` must be a same-origin path; anything else becomes `/`. Only `connection_id`, `connection`, `organization`, `login_hint` and `prompt` are forwarded to `/authorize` (e.g. `/auth/login?login_hint=jane@acme.com&connection=acme-okta`); any other query parameter is dropped. |
+| `/auth/callback` | GET | Checks `state`, exchanges the code with the PKCE verifier, verifies the ID token and `nonce`, sets the session cookie and redirects to `returnTo`. On failure it answers 400 with a fixed message: callback parameters are never reflected. |
+| `/auth/logout` | POST | Refuses cross-origin requests (`Origin`, or failing that `Referer`, must be your app; Django also checks its CSRF token), clears the session and redirects to the `returnTo` path (form field or query parameter). |
 
 Cookies (`__ssojet_session`, `__ssojet_tx`) are encrypted, `HttpOnly`, `SameSite=Lax`, `Path=/`, and
 `Secure` whenever `app_base_url` is https (plain http is accepted for `localhost` only). A session

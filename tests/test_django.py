@@ -80,7 +80,7 @@ def wired(idp: MockIdP) -> Iterator[MockIdP]:
 
 
 def sign_in(c: Client, idp: MockIdP, return_to: str = "/dashboard") -> Any:
-    login = c.get("/auth/login", {"return_to": return_to}, **HOST)
+    login = c.get("/auth/login", {"returnTo": return_to}, **HOST)
     assert login.status_code == 302
     params = idp.authorize(login["Location"])
     return c.get("/auth/callback", params, **HOST)
@@ -90,9 +90,9 @@ def test_full_login_logout_flow(wired: MockIdP) -> None:
     c = Client(enforce_csrf_checks=True)
     anonymous = c.get("/dashboard", **HOST)
     assert anonymous.status_code == 302
-    assert anonymous["Location"] == "/auth/login?return_to=%2Fdashboard"
+    assert anonymous["Location"] == "/auth/login?returnTo=%2Fdashboard"
 
-    login = c.get("/auth/login", {"return_to": "/dashboard"}, **HOST)
+    login = c.get("/auth/login", {"returnTo": "/dashboard"}, **HOST)
     tx = login.cookies["__ssojet_tx"]
     assert tx["httponly"] and tx["secure"] and tx["samesite"] == "Lax" and tx["max-age"] == 600
     params = wired.authorize(login["Location"])
@@ -112,7 +112,7 @@ def test_full_login_logout_flow(wired: MockIdP) -> None:
     assert evil.status_code == 403
     out = c.post(
         "/auth/logout",
-        {"return_to": "/bye"},
+        {"returnTo": "/bye"},
         HTTP_X_CSRFTOKEN=csrf_token,
         HTTP_ORIGIN=APP_BASE_URL,
         **HOST,
@@ -171,3 +171,30 @@ def test_get_client_from_settings() -> None:
     finally:
         settings.SSOJET = original
         reset_client()
+
+
+LOGIN_QUERY = {
+    "connection_id": "conn_1",
+    "connection": "acme-okta",
+    "organization": "org 1&x=y",
+    "login_hint": "jane+x@acme.com",
+    "prompt": "login",
+    "max_age": "0",
+    "redirect_uri": "https://evil.test/cb",
+    "foo": "bar",
+}
+
+
+def test_login_forwards_only_allowlisted_params(wired: MockIdP) -> None:
+    from urllib.parse import parse_qs, urlsplit
+
+    login = Client().get("/auth/login", {**LOGIN_QUERY, "returnTo": "/dashboard"}, **HOST)
+    location = login["Location"]
+    query = parse_qs(urlsplit(location).query)
+    for name in ("connection_id", "connection", "organization", "login_hint", "prompt"):
+        assert query[name] == [LOGIN_QUERY[name]]
+    for dropped in ("max_age", "foo", "x", "returnTo"):
+        assert dropped not in query
+    assert query["redirect_uri"] == [f"{APP_BASE_URL}/auth/callback"]
+    assert "login_hint=jane%2Bx%40acme.com" in location
+    assert "organization=org+1%26x%3Dy" in location

@@ -114,8 +114,12 @@ class SSOJetAuth:
 
     # ------------------------------------------------------------------- routes
 
-    async def _login(self, request: Request, return_to: str = "/") -> Response:
-        start = await self.client.start_login(return_to=return_to)
+    async def _login(self, request: Request) -> Response:
+        q = request.query_params
+        start = await self.client.start_login(
+            return_to=q.get(_web.RETURN_TO_PARAM) or "/",
+            authorization_params=_web.login_params(q),
+        )
         response = RedirectResponse(start.authorization_url, status_code=302)
         response.headers["Cache-Control"] = "no-store"
         self.apply(response, [_web.set_transaction_op(start.transaction_cookie)])
@@ -151,7 +155,7 @@ class SSOJetAuth:
         ):
             raise HTTPException(status_code=403, detail="Cross-origin logout refused")
         session = await self.optional_session(request)
-        return_to = request.query_params.get("return_to") or "/"
+        return_to = request.query_params.get(_web.RETURN_TO_PARAM) or "/"
         content_type = request.headers.get("content-type", "")
         if content_type.startswith(("application/x-www-form-urlencoded", "multipart/form-data")):
             try:
@@ -159,7 +163,7 @@ class SSOJetAuth:
             except Exception:  # noqa: BLE001 - python-multipart missing or a malformed body
                 form = None
             if form is not None:
-                value = form.get("return_to")
+                value = form.get(_web.RETURN_TO_PARAM)
                 if isinstance(value, str) and value:
                     return_to = value
         result = await self.client.logout(return_to=return_to, id_token=session.id_token if session else None)

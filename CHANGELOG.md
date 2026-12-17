@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The framework login and logout routes read the `returnTo` query parameter
+  (and `returnTo` logout form field), the same name as the JavaScript SDKs.
+- The documented session secret environment variable is now
+  `SSOJET_SESSION_ENCRYPTION_KEY`.
+
+### Fixed
+
+- The Django, Flask and FastAPI login routes now forward `connection_id`,
+  `connection`, `organization`, `login_hint` and `prompt` to `/authorize`;
+  they were dropped. No other query parameter is forwarded.
+
 ## [0.1.0]
 
 ### Added

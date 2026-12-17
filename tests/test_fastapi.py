@@ -40,7 +40,7 @@ def make_app(idp: MockIdP) -> TestClient:
 
 
 def sign_in(tc: TestClient, idp: MockIdP, return_to: str = "/me") -> httpx.Response:
-    login = tc.get("/auth/login", params={"return_to": return_to})
+    login = tc.get("/auth/login", params={"returnTo": return_to})
     assert login.status_code == 302
     params = idp.authorize(login.headers["location"])
     return tc.get("/auth/callback", params=params)
@@ -54,7 +54,7 @@ def test_full_login_logout_flow(idp: MockIdP) -> None:
     tc = make_app(idp)
     assert tc.get("/me").status_code == 401
 
-    login = tc.get("/auth/login", params={"return_to": "/me"})
+    login = tc.get("/auth/login", params={"returnTo": "/me"})
     tx = set_cookie_headers(login)["__ssojet_tx"]
     for attr in ("HttpOnly", "Secure", "SameSite=lax", "Path=/", "Max-Age=600"):
         assert attr.lower() in tx.lower()
@@ -70,7 +70,7 @@ def test_full_login_logout_flow(idp: MockIdP) -> None:
     assert tc.get("/auth/logout").status_code == 405
     assert tc.post("/auth/logout").status_code == 403
     assert tc.post("/auth/logout", headers={"origin": "https://evil.test"}).status_code == 403
-    out = tc.post("/auth/logout", data={"return_to": "/bye"}, headers={"origin": APP_BASE_URL})
+    out = tc.post("/auth/logout", data={"returnTo": "/bye"}, headers={"origin": APP_BASE_URL})
     assert out.status_code == 303
     assert out.headers["location"] == f"{APP_BASE_URL}/bye"
     tc.cookies.clear()
@@ -80,7 +80,7 @@ def test_full_login_logout_flow(idp: MockIdP) -> None:
 def test_logout_with_query_return_to(idp: MockIdP) -> None:
     tc = make_app(idp)
     sign_in(tc, idp)
-    out = tc.post("/auth/logout?return_to=/x", headers={"referer": f"{APP_BASE_URL}/page"})
+    out = tc.post("/auth/logout?returnTo=/x", headers={"referer": f"{APP_BASE_URL}/page"})
     assert out.headers["location"] == f"{APP_BASE_URL}/x"
 
 
@@ -117,3 +117,39 @@ def test_callback_path_must_match() -> None:
     client = AsyncSSOJetClient(**client_kwargs())
     with pytest.raises(ConfigError, match="callback_path"):
         SSOJetAuth(client, prefix="/oidc")
+
+
+LOGIN_QUERY = {
+    "connection_id": "conn_1",
+    "connection": "acme-okta",
+    "organization": "org 1&x=y",
+    "login_hint": "jane+x@acme.com",
+    "prompt": "login",
+    "max_age": "0",
+    "redirect_uri": "https://evil.test/cb",
+    "foo": "bar",
+}
+
+
+def test_login_forwards_only_allowlisted_params(idp: MockIdP) -> None:
+    from urllib.parse import parse_qs, urlsplit
+
+    tc = make_app(idp)
+    login = tc.get("/auth/login", params={**LOGIN_QUERY, "returnTo": "/me"})
+    location = login.headers["location"]
+    query = parse_qs(urlsplit(location).query)
+    for name in ("connection_id", "connection", "organization", "login_hint", "prompt"):
+        assert query[name] == [LOGIN_QUERY[name]]
+    for dropped in ("max_age", "foo", "x", "returnTo"):
+        assert dropped not in query
+    assert query["redirect_uri"] == [f"{APP_BASE_URL}/auth/callback"]
+    assert "login_hint=jane%2Bx%40acme.com" in location
+    assert "organization=org+1%26x%3Dy" in location
+
+
+def test_login_return_to_query_param(idp: MockIdP) -> None:
+    tc = make_app(idp)
+    assert sign_in(tc, idp, return_to="/maybe").headers["location"] == "/maybe"
+    login = tc.get("/auth/login", params={"return_to": "/maybe"})
+    params = idp.authorize(login.headers["location"])
+    assert tc.get("/auth/callback", params=params).headers["location"] == "/"

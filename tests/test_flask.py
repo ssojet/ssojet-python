@@ -48,7 +48,7 @@ def set_cookies(response: Any) -> dict[str, str]:
 
 
 def sign_in(tc: Any, idp: MockIdP, return_to: str = "/dashboard") -> Any:
-    login = tc.get(f"/auth/login?return_to={return_to}", **HTTPS)
+    login = tc.get(f"/auth/login?returnTo={return_to}", **HTTPS)
     assert login.status_code == 302
     params = idp.authorize(login.headers["Location"])
     return tc.get(f"/auth/callback?code={params['code']}&state={params['state']}", **HTTPS)
@@ -60,9 +60,9 @@ def test_full_login_logout_flow(idp: MockIdP) -> None:
 
     anonymous = tc.get("/dashboard", **HTTPS)
     assert anonymous.status_code == 302
-    assert anonymous.headers["Location"] == "/auth/login?return_to=%2Fdashboard"
+    assert anonymous.headers["Location"] == "/auth/login?returnTo=%2Fdashboard"
 
-    login = tc.get("/auth/login?return_to=/dashboard", **HTTPS)
+    login = tc.get("/auth/login?returnTo=/dashboard", **HTTPS)
     assert login.status_code == 302
     assert login.headers["Cache-Control"] == "no-store"
     tx_cookie = set_cookies(login)["__ssojet_tx"]
@@ -88,9 +88,7 @@ def test_full_login_logout_flow(idp: MockIdP) -> None:
     assert tc.post("/auth/logout", **HTTPS).status_code == 403
     assert tc.post("/auth/logout", headers={"Origin": "https://evil.test"}, **HTTPS).status_code == 403
     assert tc.post("/auth/logout", headers={"Referer": "https://evil.test/x"}, **HTTPS).status_code == 403
-    out = tc.post(
-        "/auth/logout", data={"return_to": "//evil.test"}, headers={"Origin": APP_BASE_URL}, **HTTPS
-    )
+    out = tc.post("/auth/logout", data={"returnTo": "//evil.test"}, headers={"Origin": APP_BASE_URL}, **HTTPS)
     assert out.status_code == 303
     assert out.headers["Location"] == f"{APP_BASE_URL}/"
     assert "__ssojet_session" in set_cookies(out)
@@ -102,7 +100,7 @@ def test_logout_via_referer_and_idp_logout(idp: MockIdP) -> None:
     app, _ = make_app(idp)
     tc = app.test_client()
     sign_in(tc, idp)
-    out = tc.post("/auth/logout?return_to=/bye", headers={"Referer": f"{APP_BASE_URL}/settings"}, **HTTPS)
+    out = tc.post("/auth/logout?returnTo=/bye", headers={"Referer": f"{APP_BASE_URL}/settings"}, **HTTPS)
     assert out.status_code == 303
     q = parse_qs(urlsplit(out.headers["Location"]).query)
     assert q["post_logout_redirect_uri"] == [f"{APP_BASE_URL}/bye"]
@@ -167,3 +165,36 @@ def test_get_access_token_requires_session(idp: MockIdP) -> None:
 
     with app.test_request_context("/"), pytest.raises(Unauthorized):
         auth.get_access_token()
+
+
+LOGIN_QUERY = {
+    "connection_id": "conn_1",
+    "connection": "acme-okta",
+    "organization": "org 1&x=y",
+    "login_hint": "jane+x@acme.com",
+    "prompt": "login",
+    "max_age": "0",
+    "redirect_uri": "https://evil.test/cb",
+    "foo": "bar",
+}
+
+
+def test_login_forwards_only_allowlisted_params(idp: MockIdP) -> None:
+    app, _ = make_app(idp)
+    tc = app.test_client()
+    login = tc.get("/auth/login", query_string={**LOGIN_QUERY, "returnTo": "/dashboard"}, **HTTPS)
+    location = login.headers["Location"]
+    query = parse_qs(urlsplit(location).query)
+    for name in ("connection_id", "connection", "organization", "login_hint", "prompt"):
+        assert query[name] == [LOGIN_QUERY[name]]
+    for dropped in ("max_age", "foo", "x", "returnTo"):
+        assert dropped not in query
+    assert query["redirect_uri"] == [f"{APP_BASE_URL}/auth/callback"]
+    assert "login_hint=jane%2Bx%40acme.com" in location
+    assert "organization=org+1%26x%3Dy" in location
+
+
+def test_login_without_params_forwards_nothing_extra(idp: MockIdP) -> None:
+    app, _ = make_app(idp)
+    login = app.test_client().get("/auth/login?login_hint=", **HTTPS)
+    assert "login_hint" not in parse_qs(urlsplit(login.headers["Location"]).query)

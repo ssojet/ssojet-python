@@ -19,7 +19,10 @@ logger = logging.getLogger("ssojet.django")
 @never_cache
 @require_GET
 def login(request: HttpRequest) -> HttpResponse:
-    start = get_client().start_login(return_to=request.GET.get("return_to", "/"))
+    start = get_client().start_login(
+        return_to=request.GET.get(_web.RETURN_TO_PARAM, "/"),
+        authorization_params=_web.login_params(request.GET),
+    )
     response = HttpResponseRedirect(start.authorization_url)
     return apply_cookies(response, [_web.set_transaction_op(start.transaction_cookie)])
 
@@ -60,7 +63,7 @@ def logout(request: HttpRequest) -> HttpResponse:
     ):
         raise PermissionDenied("Cross-origin logout refused")
     session = get_session(request)
-    return_to = request.POST.get("return_to") or request.GET.get("return_to") or "/"
+    return_to = request.POST.get(_web.RETURN_TO_PARAM) or request.GET.get(_web.RETURN_TO_PARAM) or "/"
     result = client.logout(return_to=return_to, id_token=session.id_token if session else None)
     response = HttpResponseRedirect(result.redirect_to, status=303)
     return apply_cookies(response, _web.clear_session_ops(request.COOKIES))

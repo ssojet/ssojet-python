@@ -150,7 +150,7 @@ class SSOJetFlask:
             if self.session is None:
                 target = request.full_path if request.query_string else request.path
                 login = self._login_path or f"{self.url_prefix}/login"
-                return redirect(f"{login}?{urlencode({'return_to': sanitize_return_to(target)})}")
+                return redirect(f"{login}?{urlencode({_web.RETURN_TO_PARAM: sanitize_return_to(target)})}")
             return view(*args, **kwargs)
 
         return cast(F, wrapper)
@@ -166,7 +166,10 @@ class SSOJetFlask:
     # ------------------------------------------------------------------- routes
 
     def _login(self) -> Response:
-        start = self._client.start_login(return_to=request.args.get("return_to", "/"))
+        start = self._client.start_login(
+            return_to=request.args.get(_web.RETURN_TO_PARAM, "/"),
+            authorization_params=_web.login_params(request.args),
+        )
         response = cast(Response, redirect(start.authorization_url, code=302))
         response.headers["Cache-Control"] = "no-store"
         return self._apply(response, [_web.set_transaction_op(start.transaction_cookie)])
@@ -199,7 +202,7 @@ class SSOJetFlask:
         ):
             abort(403)
         session = self.session
-        return_to = request.form.get("return_to") or request.args.get("return_to") or "/"
+        return_to = request.form.get(_web.RETURN_TO_PARAM) or request.args.get(_web.RETURN_TO_PARAM) or "/"
         result = self._client.logout(return_to=return_to, id_token=session.id_token if session else None)
         response = cast(Response, redirect(result.redirect_to, code=303))
         response.headers["Cache-Control"] = "no-store"

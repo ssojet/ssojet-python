@@ -16,6 +16,10 @@ SESSION_COOKIE = "__ssojet_session"
 TX_COOKIE = "__ssojet_tx"
 """Same names as the JavaScript adapters, so the cookies are interchangeable."""
 MAX_CHUNKS = 10
+RETURN_TO_PARAM = "returnTo"
+"""Query (and logout form) parameter carrying the post-login/logout path."""
+LOGIN_FORWARD_PARAMS = ("connection_id", "connection", "organization", "login_hint", "prompt")
+"""The only query parameters the login route forwards to ``/authorize``."""
 _CHUNK_NAME = re.compile(rf"^{re.escape(SESSION_COOKIE)}\.(\d+)$")
 
 
@@ -47,6 +51,16 @@ class CookieOp:
     @property
     def delete(self) -> bool:
         return self.max_age == 0
+
+
+def login_params(query: Mapping[str, str]) -> dict[str, str]:
+    """The allowlisted login parameters present in ``query``; everything else is dropped."""
+    picked: dict[str, str] = {}
+    for name in LOGIN_FORWARD_PARAMS:
+        value = query.get(name)
+        if isinstance(value, str) and value != "":
+            picked[name] = value
+    return picked
 
 
 def _present_chunks(cookies: Mapping[str, str]) -> list[int]:
